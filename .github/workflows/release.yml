@@ -1,6 +1,8 @@
 name: Release
 
 # Builds the Android app for a version tag (v*) and attaches it to the GitHub release.
+# The release itself is created by the repository owner (gh release create), so it is
+# published under their name; this workflow only adds the APK to it.
 # The APK is signed with the release key held in these repository secrets:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS
 # Run it by hand (workflow_dispatch) to build without publishing anything.
@@ -72,6 +74,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "Open Autolog ${TAG#v}" --prerelease --notes "First build of the phone app. Vehicles, expiry dates with reminders, service history, odometer, reminders, backup, and sync with an optional self-hosted server. Not yet tested on a real phone."
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::No release exists for $TAG yet. Create it, then re-run this job."
+            exit 1
+          fi
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber dist/android/*.apk
