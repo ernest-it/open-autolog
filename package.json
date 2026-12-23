@@ -1,0 +1,19 @@
+{
+  "name": "open-autolog",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Vehicle tracker for registration, inspection, insurance and maintenance. Works on its own; an optional self-hosted server adds sync and a web UI.",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "packages/shared",
+    "apps/server"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w @open-autolog/server",
+    "test": "npm run test -w @open-autolog/shared && npm run test -w @open-autolog/server",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
