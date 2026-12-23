@@ -11,3 +11,8 @@ apps/mobile/ios/
 apps/mobile/android/
 .DS_Store
 coverage/
+
+# Signing material. Never commit.
+keystore.properties
+*.jks
+*.keystore

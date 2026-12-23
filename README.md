@@ -11,7 +11,9 @@ Early. What exists today:
 - **Shared core** (`packages/shared`): the data model, expiry and reminder logic, backup format, and the offline-first store with sync.
 - **Server** (`apps/server`): accounts, sync and backup export. One process, one SQLite file.
 
-Not built yet: the mobile app, the web UI, photos and documents, notifications, Docker image.
+- **Phone app** (`apps/mobile`, Expo / React Native): vehicle cards with status badges, expiry dates with renewal history, local reminders before things expire, service history, odometer, repeating reminders, backup and restore, and optional sign-in to a server. Android builds are attached to releases.
+
+Not built yet: the web UI, vehicle photos and documents, VIN lookup, Docker image.
 
 ## Development
 
