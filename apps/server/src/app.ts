@@ -4,7 +4,7 @@ import fastifyStatic from '@fastify/static';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BACKUP_FORMAT, COLLECTION_NAMES, syncRequestSchema } from '@open-autolog/shared';
+import { BACKUP_FORMAT, COLLECTION_NAMES, VinLookupError, decodeVin, syncRequestSchema } from '@open-autolog/shared';
 import { z } from 'zod';
 import { RateLimiter, createSession, hashPassword, userForToken, verifyPassword, type User } from './auth';
 import type { Config } from './config';
@@ -31,7 +31,12 @@ const credentials = z.object({
   deviceName: z.string().max(100).optional(),
 });
 
-export function buildApp(config: Config, db: DB = openDatabase(config.databaseFile)) {
+/** Things tests replace: `fetch` is what the server uses to reach other services. */
+export interface Deps {
+  fetch?: typeof fetch;
+}
+
+export function buildApp(config: Config, db: DB = openDatabase(config.databaseFile), deps: Deps = {}) {
   const app = Fastify({
     logger: config.logLevel === 'silent' ? false : { level: config.logLevel },
     // Small default limit; the few authenticated routes that need large bodies
@@ -42,6 +47,7 @@ export function buildApp(config: Config, db: DB = openDatabase(config.databaseFi
   });
   const LARGE_BODY = 50 * 1024 * 1024;
   const authLimiter = new RateLimiter(20, 15 * 60 * 1000);
+  const vinLimiter = new RateLimiter(30, 10 * 60 * 1000);
 
   app.addHook('onSend', async (_req, reply) => {
     reply.header('x-content-type-options', 'nosniff');
@@ -50,7 +56,7 @@ export function buildApp(config: Config, db: DB = openDatabase(config.databaseFi
     reply.header(
       'content-security-policy',
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-        "connect-src 'self' https://vpic.nhtsa.dot.gov; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     );
   });
 
@@ -175,6 +181,20 @@ export function buildApp(config: Config, db: DB = openDatabase(config.databaseFi
       const { rejected } = applyChanges(db, req.user!.id, body.changes);
       const pulled = pullChanges(db, req.user!.id, body.since);
       return { ...pulled, rejected };
+    });
+
+    /**
+     * VIN lookup for the web UI, whose Content-Security-Policy only lets it talk to this
+     * server. The VIN is checked here first, so this cannot be used to fetch anything else.
+     */
+    r.get<{ Params: { vin: string } }>('/api/v1/vin/:vin', async (req, reply) => {
+      if (!vinLimiter.allow(`vin:${req.user!.id}`)) return reply.code(429).send({ error: 'Too many lookups. Try again in a few minutes.' });
+      try {
+        return await decodeVin(req.params.vin, { fetch: (deps.fetch ?? fetch) as never });
+      } catch (e) {
+        if (!(e instanceof VinLookupError)) throw e;
+        return reply.code(e.kind === 'invalid' ? 400 : e.kind === 'notFound' ? 404 : 502).send({ error: e.message });
+      }
     });
 
     /** Full JSON backup of everything the user owns (re-importable via /sync). */

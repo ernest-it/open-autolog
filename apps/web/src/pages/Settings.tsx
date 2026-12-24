@@ -21,6 +21,26 @@ export function SettingsPage({ username, onLogout }: { username: string; onLogou
   const [msg, setMsg] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [newToken, setNewToken] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function changePassword() {
+    setPwMsg(null);
+    if (newPassword !== again) return setPwMsg({ ok: false, text: 'The two new passwords are not the same.' });
+    try {
+      await api('/api/v1/auth/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
+      setCurrentPassword('');
+      setNewPassword('');
+      setAgain('');
+      setPwMsg({ ok: true, text: 'Password changed. Every other device was signed out.' });
+      void loadSessions();
+    } catch (e) {
+      const m = (e as Error).message;
+      setPwMsg({ ok: false, text: m === 'validation' ? 'The new password needs at least 8 characters.' : m === 'current password is wrong' ? 'The current password is wrong.' : m });
+    }
+  }
 
   const loadSessions = () => api<SessionInfo[]>('/api/v1/sessions').then(setSessions).catch(() => {});
   useEffect(() => {
@@ -160,6 +180,35 @@ export function SettingsPage({ username, onLogout }: { username: string; onLogou
             Copy now, it won't be shown again: <code>{newToken}</code>
           </p>
         )}
+      </section>
+
+      <section className="card">
+        <h3>Password</h3>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void changePassword();
+          }}
+        >
+          <input type="text" autoComplete="username" value={username} readOnly hidden />
+          <label>
+            Current password
+            <input type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
+          </label>
+          <div className="form-grid">
+            <label>
+              New password
+              <input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+            </label>
+            <label>
+              New password again
+              <input type="password" autoComplete="new-password" minLength={8} value={again} onChange={(e) => setAgain(e.target.value)} required />
+            </label>
+          </div>
+          <p className="muted small">At least 8 characters. Changing it signs out every other device and API token.</p>
+          {pwMsg && <p className={pwMsg.ok ? '' : 'error'}>{pwMsg.text}</p>}
+          <button type="submit">Change password</button>
+        </form>
       </section>
 
       <section className="card">

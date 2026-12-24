@@ -1,6 +1,6 @@
 import { AutologStore, MemoryStorage } from '@open-autolog/shared';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildApp } from '../src/app';
+import { buildApp, type Deps } from '../src/app';
 import type { Config } from '../src/config';
 import { openDatabase } from '../src/db';
 
@@ -11,8 +11,8 @@ const config: Config = {
 
 type App = ReturnType<typeof buildApp>;
 const apps: App[] = [];
-function start(over: Partial<Config> = {}) {
-  const app = buildApp({ ...config, ...over }, openDatabase(':memory:'));
+function start(over: Partial<Config> = {}, deps: Deps = {}) {
+  const app = buildApp({ ...config, ...over }, openDatabase(':memory:'), deps);
   apps.push(app);
   return app;
 }
@@ -178,5 +178,55 @@ describe('sync', () => {
     const backup = res.json() as { format: string; data: { vehicles: unknown[] } };
     expect(backup.format).toBe('open-autolog-backup');
     expect(backup.data.vehicles).toHaveLength(1);
+  });
+});
+
+describe('VIN lookup', () => {
+  const VIN = '1HGCM82633A004352';
+  const nhtsa = (row: Record<string, string>) => {
+    const calls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      calls.push(url);
+      return { ok: true, status: 200, json: async () => ({ Results: [row] }) };
+    }) as unknown as typeof fetch;
+    return { calls, fetchImpl };
+  };
+
+  it('needs a signed-in user and never forwards anything that is not a VIN', async () => {
+    const up = nhtsa({ Make: 'HONDA', Model: 'Accord', ModelYear: '2003', Trim: 'EX-V6', ErrorCode: '0' });
+    const app = start({}, { fetch: up.fetchImpl });
+    const { body } = await register(app, 'owner');
+    const auth = { authorization: 'Bearer ' + body.token };
+
+    expect((await app.inject({ url: '/api/v1/vin/' + VIN })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/api/v1/vin/' + VIN, headers: { authorization: 'Bearer oa_wrong' } })).statusCode).toBe(401);
+    for (const bad of ['short', '1HGCM82633AO04352', encodeURIComponent('../../etc/passwd'), encodeURIComponent('x?format=xml&a=1234567')]) {
+      expect((await app.inject({ url: '/api/v1/vin/' + bad, headers: auth })).statusCode).toBe(400);
+    }
+    expect(up.calls).toEqual([]);
+
+    const ok = await app.inject({ url: '/api/v1/vin/' + VIN.toLowerCase(), headers: auth });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ vin: VIN, year: 2003, make: 'Honda', model: 'Accord', trim: 'EX-V6', warning: null });
+    expect(up.calls).toEqual(['https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/' + VIN + '?format=json']);
+  });
+
+  it('reports an unknown VIN and an unreachable service differently', async () => {
+    const unknown = start({}, { fetch: nhtsa({ Make: '', Model: '', ModelYear: '', ErrorCode: '7' }).fetchImpl });
+    const a = { authorization: 'Bearer ' + (await register(unknown, 'owner')).body.token };
+    expect((await unknown.inject({ url: '/api/v1/vin/' + VIN, headers: a })).statusCode).toBe(404);
+
+    const down = start({}, { fetch: (async () => { throw new Error('offline'); }) as unknown as typeof fetch });
+    const b = { authorization: 'Bearer ' + (await register(down, 'owner')).body.token };
+    const res = await down.inject({ url: '/api/v1/vin/' + VIN, headers: b });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toMatch(/Could not reach/);
+  });
+
+  it('keeps the web UI confined to this server', async () => {
+    const app = start();
+    const csp = (await app.inject({ url: '/api/v1/health' })).headers['content-security-policy'];
+    expect(csp).toContain("connect-src 'self';");
+    expect(csp).not.toContain('nhtsa');
   });
 });

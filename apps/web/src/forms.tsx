@@ -2,17 +2,17 @@ import { useState, type ReactNode } from 'react';
 import {
   MAINTENANCE_CATEGORIES,
   ODOMETER_UNITS,
-  VinLookupError,
   addMonths,
-  decodeVin,
   kindName,
   normalizeVin,
   type ComplianceKind,
   type MaintenanceCategory,
+  vinProblem,
   type OdometerUnit,
+  type VinDetails,
 } from '@open-autolog/shared';
 import { useDialog } from './dialog';
-import { usePrefs, useStore } from './state';
+import { api, usePrefs, useStore } from './state';
 import { Modal, formatDay, formatNumber, parseMoney, parseWhole } from './ui';
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null);
@@ -87,7 +87,10 @@ export function VehicleForm({ id, onClose, onSaved, onDeleted }: { id?: string; 
     setLooking(true);
     setLookup(null);
     try {
-      const d = await decodeVin(vin);
+      const problem = vinProblem(vin);
+      if (problem) throw new Error(problem);
+      // Asked through this server: the web UI is only allowed to talk to its own server.
+      const d = await api<VinDetails>('/api/v1/vin/' + encodeURIComponent(normalizeVin(vin)));
       setVin(d.vin);
       const found = { year: d.year ? String(d.year) : '', make: d.make ?? '', model: d.model ?? '', trim: d.trim ?? '' };
       const typed = { year: year.trim(), make: make.trim(), model: model.trim(), trim: trim.trim() };
@@ -104,7 +107,7 @@ export function VehicleForm({ id, onClose, onSaved, onDeleted }: { id?: string; 
       setLookup({ ok: !d.warning, text: [[title, ...d.extras].join(' · '), d.warning].filter(Boolean).join(' ') });
       if (differs && (await dialog.confirm({ title: 'Replace what you typed?', message: 'NHTSA says this VIN is a ' + title + '.', confirmText: 'Replace', cancelText: 'Keep mine' }))) fill(true);
     } catch (e) {
-      setLookup({ ok: false, text: e instanceof VinLookupError ? e.message : 'The lookup failed. Try again.' });
+      setLookup({ ok: false, text: (e as Error).message || 'The lookup failed. Try again.' });
     } finally {
       setLooking(false);
     }
@@ -160,7 +163,7 @@ export function VehicleForm({ id, onClose, onSaved, onDeleted }: { id?: string; 
         </div>
       </label>
       <p className={'small ' + (lookup && !lookup.ok ? 'error' : 'muted')}>
-        {lookup ? lookup.text : 'Optional. Look up fills in the year, make, model and trim. It sends only the VIN to NHTSA, the US vehicle safety agency.'}
+        {lookup ? lookup.text : 'Optional. Look up fills in the year, make, model and trim. Your server asks NHTSA, the US vehicle safety agency, and sends it only the VIN.'}
       </p>
       <label>
         Name
