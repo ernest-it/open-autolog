@@ -13,17 +13,31 @@ Early. What exists today:
 - **Web UI** (`apps/web`): served by the server. Vehicles with status badges, an Upcoming list across all vehicles, expiry dates with renewal history, service history, odometer, reminders, VIN lookup, backup and restore, themes.
 - **Phone app** (`apps/mobile`, Expo / React Native): vehicle cards with status badges, expiry dates with renewal history, local reminders before things expire, service history, odometer, repeating reminders, backup and restore, and VIN lookup, and optional sign-in to a server. Android builds are attached to releases.
 
-Not built yet: vehicle photos and documents, a published Docker image (build it yourself for now, below), an iPhone build.
+Not built yet: vehicle photos and documents, an iPhone build.
 
-## Run the server
+## Self-hosting
+
+The server and web UI ship as one container image, `ghcr.io/ernest-it/open-autolog` (amd64 and arm64), published for each version tag.
 
 ```bash
-docker compose up -d --build
+cp docker-compose.example.yaml docker-compose.yaml
+docker compose up -d
 ```
 
-Then open http://localhost:8080 and create the first account, which becomes the admin. Data lives in the `open-autolog-data` volume as one SQLite file. In the phone app, Settings → Connect a server takes the same address.
+Then open http://localhost:8080 and create the first account. **The first account becomes the admin**, so create it before exposing the server to anyone else. In the phone app, Settings → Connect a server takes the same address.
 
-VIN lookup asks NHTSA's public vPIC service and sends it only the VIN.
+Everything is kept in the `/data` volume as one SQLite file; back that volume up. To upgrade: `docker compose pull && docker compose up -d`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `ALLOW_REGISTRATION` | `false` | The first account can always be created. `true` lets anyone who can reach the server create more accounts. |
+| `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, nginx) so rate limits use the visitor's address. Leave `false` when the server is reached directly, or visitors could fake their address. |
+| `PORT` | `8080` | Port inside the container. |
+| `LOG_LEVEL` | `info` | `silent`, `error`, `warn`, `info` or `debug`. |
+
+Put it behind HTTPS before using it over the internet. VIN lookup is done by the server, which asks NHTSA's public vPIC service and sends it only the VIN.
+
+To build the image yourself instead: `docker build -t open-autolog .`
 
 ## Development
 
