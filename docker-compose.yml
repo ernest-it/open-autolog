@@ -1,0 +1,20 @@
+# Quick start:  docker compose up -d   ->  http://localhost:8080
+# The first account you create becomes the admin.
+services:
+  open-autolog:
+    build: .
+    container_name: open-autolog
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # The first account can always be created. Set to "true" to let more people register.
+      ALLOW_REGISTRATION: "false"
+      # Set when running behind a reverse proxy (Caddy, Traefik, nginx).
+      TRUST_PROXY: "false"
+      LOG_LEVEL: info
+    volumes:
+      - open-autolog-data:/data
+
+volumes:
+  open-autolog-data:

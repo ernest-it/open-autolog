@@ -1,0 +1,15 @@
+{
+  "name": "Open Autolog",
+  "short_name": "Autolog",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f1013",
+  "theme_color": "#0f1013",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

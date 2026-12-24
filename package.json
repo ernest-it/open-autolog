@@ -6,10 +6,13 @@
   "license": "UNLICENSED",
   "workspaces": [
     "packages/shared",
-    "apps/server"
+    "apps/server",
+    "apps/web"
   ],
   "scripts": {
     "dev:server": "npm run dev -w @open-autolog/server",
+    "dev:web": "npm run dev -w @open-autolog/web",
+    "build": "npm run build -w @open-autolog/web && npm run build -w @open-autolog/server",
     "test": "npm run test -w @open-autolog/shared && npm run test -w @open-autolog/server",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
