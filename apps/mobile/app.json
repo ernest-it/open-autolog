@@ -3,14 +3,14 @@
     "name": "Open Autolog",
     "slug": "open-autolog",
     "scheme": "openautolog",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "io.github.ernestit.openautolog",
-      "buildNumber": "100",
+      "buildNumber": "200",
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true,
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "io.github.ernestit.openautolog",
-      "versionCode": 101,
+      "versionCode": 200,
       "adaptiveIcon": {
         "backgroundColor": "#12233F",
         "foregroundImage": "./assets/android-icon-foreground.png",
