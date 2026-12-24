@@ -1,7 +1,7 @@
 {
   "name": "open-autolog",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Vehicle tracker for registration, inspection, insurance and maintenance. Works on its own; an optional self-hosted server adds sync and a web UI.",
   "license": "UNLICENSED",
   "workspaces": [

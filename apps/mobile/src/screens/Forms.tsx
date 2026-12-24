@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Alert, KeyboardAvoidingView, View } from 'react-native';
-import { MAINTENANCE_CATEGORIES, ODOMETER_UNITS, addMonths, kindName, type ComplianceKind, type MaintenanceCategory, type OdometerUnit } from '@open-autolog/shared';
+import { MAINTENANCE_CATEGORIES, ODOMETER_UNITS, VinLookupError, addMonths, decodeVin, kindName, normalizeVin, type ComplianceKind, type MaintenanceCategory, type OdometerUnit } from '@open-autolog/shared';
 import { useNav } from '../nav';
 import { allowNotices } from '../notify';
 import { usePrefs, useStore } from '../state';
@@ -48,6 +48,40 @@ export function VehicleForm({ id }: { id?: string }) {
   const [vin, setVin] = useState(v?.vin ?? '');
   const [unit, setUnit] = useState<OdometerUnit>(v?.odometerUnit ?? prefs.odometerUnit);
   const [notes, setNotes] = useState(v?.notes ?? '');
+  const [looking, setLooking] = useState(false);
+  const [lookup, setLookup] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const lookUpVin = async () => {
+    setLooking(true);
+    setLookup(null);
+    try {
+      const d = await decodeVin(vin);
+      setVin(d.vin);
+      const found = { year: d.year ? String(d.year) : '', make: d.make ?? '', model: d.model ?? '', trim: d.trim ?? '' };
+      const typed = { year: year.trim(), make: make.trim(), model: model.trim(), trim: trim.trim() };
+      const fill = (replace: boolean) => {
+        if (found.year && (replace || !typed.year)) setYear(found.year);
+        if (found.make && (replace || !typed.make)) setMake(found.make);
+        if (found.model && (replace || !typed.model)) setModel(found.model);
+        if (found.trim && (replace || !typed.trim)) setTrim(found.trim);
+      };
+      const keys = ['year', 'make', 'model', 'trim'] as const;
+      const differs = keys.some((k) => found[k] && typed[k] && found[k].toLowerCase() !== typed[k].toLowerCase());
+      fill(false);
+      const title = [found.year, found.make, found.model, found.trim].filter(Boolean).join(' ');
+      setLookup({ ok: !d.warning, text: [[title, ...d.extras].join(' · '), d.warning].filter(Boolean).join('\n') });
+      if (differs) {
+        Alert.alert('Replace what you typed?', `NHTSA says this VIN is a ${title}.`, [
+          { text: 'Keep mine', style: 'cancel' },
+          { text: 'Replace', onPress: () => fill(true) },
+        ]);
+      }
+    } catch (e) {
+      setLookup({ ok: false, text: e instanceof VinLookupError ? e.message : 'The lookup failed. Try again.' });
+    } finally {
+      setLooking(false);
+    }
+  };
 
   const y = parseWhole(year);
   const yearOk = !year.trim() || (y != null && y >= 1886 && y <= 2200);
@@ -58,7 +92,7 @@ export function VehicleForm({ id }: { id?: string }) {
   const save = () => {
     const data = {
       name: finalName, year: y, make: orNull(make), model: orNull(model), trim: orNull(trim), color: orNull(color),
-      plate: orNull(plate), plateRegion: orNull(plateRegion), vin: orNull(vin.toUpperCase()), odometerUnit: unit, notes: orNull(notes),
+      plate: orNull(plate), plateRegion: orNull(plateRegion), vin: orNull(normalizeVin(vin)), odometerUnit: unit, notes: orNull(notes),
     };
     if (v) {
       store.update('vehicles', v.id, data);
@@ -86,6 +120,11 @@ export function VehicleForm({ id }: { id?: string }) {
           : undefined
       }
     >
+      <Field label="VIN" hint="Optional. Look up fills in the year, make, model and trim below. It sends only the VIN to NHTSA, the US vehicle safety agency.">
+        <Input value={vin} onChangeText={(t) => { setVin(t); setLookup(null); }} autoCapitalize="characters" autoCorrect={false} maxLength={32} />
+      </Field>
+      <Button title={looking ? 'Looking up…' : 'Look up VIN'} icon="search" disabled={looking || !vin.trim()} onPress={lookUpVin} />
+      {lookup ? <T small muted={lookup.ok}>{lookup.text}</T> : null}
       <Field label="Name" hint="What you call it, e.g. Work truck. Leave empty to use the make and model.">
         <Input value={name} onChangeText={setName} placeholder={fallbackName || 'Work truck'} maxLength={200} />
       </Field>
@@ -129,9 +168,6 @@ export function VehicleForm({ id }: { id?: string }) {
           </Field>
         </View>
       </View>
-      <Field label="VIN">
-        <Input value={vin} onChangeText={setVin} autoCapitalize="characters" autoCorrect={false} maxLength={32} />
-      </Field>
       <Field label="Odometer in">
         <Chips value={unit} options={UNIT_OPTIONS} onChange={setUnit} />
       </Field>

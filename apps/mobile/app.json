@@ -3,7 +3,7 @@
     "name": "Open Autolog",
     "slug": "open-autolog",
     "scheme": "openautolog",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "io.github.ernestit.openautolog",
-      "versionCode": 100,
+      "versionCode": 101,
       "adaptiveIcon": {
         "backgroundColor": "#12233F",
         "foregroundImage": "./assets/android-icon-foreground.png",
