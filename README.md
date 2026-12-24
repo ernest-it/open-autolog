@@ -10,8 +10,8 @@ Early. What exists today:
 
 - **Shared core** (`packages/shared`): the data model, expiry and reminder logic, backup format, and the offline-first store with sync.
 - **Server** (`apps/server`): accounts, sync, backup export, and storage for photos and documents. One process, one SQLite file plus a folder of files.
-- **Web UI** (`apps/web`): served by the server. Vehicles with status badges, an Upcoming list across all vehicles, expiry dates with renewal history, service history, odometer, reminders, VIN lookup, a photo per vehicle with a crop screen, documents (upload and download), backup and restore, themes.
-- **Phone app** (`apps/mobile`, Expo / React Native): vehicle cards with status badges, expiry dates with renewal history, local reminders before things expire, service history, odometer, repeating reminders, VIN lookup, a photo per vehicle with a crop screen, documents (registration card, insurance card and the like, opened with the phone's own viewer), backup and restore, and optional sign-in to a server. Android builds are attached to releases.
+- **Web UI** (`apps/web`): served by the server. Vehicles with status badges, an Upcoming list across all vehicles, expiry dates with renewal history, service history, odometer, reminders, VIN lookup, a photo per vehicle with a crop screen, documents (view, upload and download, with a View button on the expiry item a document belongs to), backup and restore, themes.
+- **Phone app** (`apps/mobile`, Expo / React Native): vehicle cards with status badges, expiry dates with renewal history, local reminders before things expire, service history, odometer, repeating reminders, VIN lookup, a photo per vehicle with a crop screen, documents (registration card, insurance card and the like, opened with the phone's own viewer, also straight from the expiry item they belong to), backup and restore, and optional sign-in to a server. Android builds are attached to releases.
 
 Photos and documents are PDF, JPEG or PNG, up to 15 MB each. Cropping a photo only records which part to show; the file is never altered. The JSON backup lists photos and documents but does not contain the files themselves.
 

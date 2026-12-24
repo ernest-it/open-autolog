@@ -122,6 +122,17 @@ export function useLocalFile(a: Attachment | undefined): string | null {
   return uri;
 }
 
+/**
+ * Shows a document with the phone's own viewer (Quick Look on iPhone, the PDF or photo app on
+ * Android). Resolves false when nothing on the phone can show it.
+ */
+export async function viewFile(a: Attachment): Promise<boolean> {
+  const file = new File(await ensureLocal(a));
+  if (!(await file.canPreview({ mimeType: a.mimeType }))) return false;
+  await file.preview({ mimeType: a.mimeType, title: a.title ?? a.fileName });
+  return true;
+}
+
 const uploadedKey = (s: FileServer) => 'oa.uploaded:' + s.username + '@' + s.baseUrl;
 let running = false;
 

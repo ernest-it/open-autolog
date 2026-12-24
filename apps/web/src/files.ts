@@ -78,6 +78,27 @@ export async function downloadAttachment(a: Attachment): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
+/**
+ * Shows a PDF in a new browser tab, using the browser's own PDF viewer. The tab is opened
+ * straight away (browsers block tabs opened later, after the file has loaded) and pointed
+ * at the file once it is here. Resolves false when the browser refused to open a tab.
+ */
+export async function viewPdf(a: Attachment): Promise<boolean> {
+  const tab = window.open('about:blank', '_blank');
+  if (!tab) return false;
+  try {
+    tab.opener = null;
+    tab.document.title = a.title || a.fileName;
+    const blob = await fetchBlob(a.id);
+    // Typed as a PDF here, whatever the server said, so the browser can only ever treat it as one.
+    tab.location.replace(URL.createObjectURL(new Blob([blob], { type: 'application/pdf' })));
+    return true;
+  } catch (e) {
+    tab.close();
+    throw e;
+  }
+}
+
 export async function readBytes(file: File): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await file.arrayBuffer());
 }

@@ -3,7 +3,7 @@ import { Alert, Pressable, View } from 'react-native';
 import * as Sharing from 'expo-sharing';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { costTotals, formatBytes, kindName, reminderState, type Attachment, type Reminder, type ReminderState } from '@open-autolog/shared';
-import { ensureLocal, imageSize, pickFile } from '../files';
+import { ensureLocal, imageSize, pickFile, viewFile } from '../files';
 import { useNav } from '../nav';
 import { useStore } from '../state';
 import { Button, Card, Header, IconButton, Screen, StatusPill, T, describeDays, formatDay, formatMoney, formatNumber, useTheme, type IconName } from '../ui';
@@ -74,11 +74,20 @@ export function VehicleScreen({ id }: { id: string }) {
     }
   };
 
-  /** Hands a document to the system, which offers the apps that can show or send it. */
-  const openDocument = async (d: Attachment) => {
+  /** Hands a document to the system, which offers the apps that can send or save it. */
+  const shareDocument = async (d: Attachment) => {
     try {
       const uri = await ensureLocal(d);
       await Sharing.shareAsync(uri, { mimeType: d.mimeType, dialogTitle: d.title ?? d.fileName });
+    } catch (e) {
+      Alert.alert('Could not share the document', (e as Error).message);
+    }
+  };
+
+  /** Shows a document with the phone's viewer; when the phone has none for it, offers the share sheet. */
+  const openDocument = async (d: Attachment) => {
+    try {
+      if (!(await viewFile(d))) await shareDocument(d);
     } catch (e) {
       Alert.alert('Could not open the document', (e as Error).message);
     }
@@ -121,12 +130,14 @@ export function VehicleScreen({ id }: { id: string }) {
 
         <SectionTitle title="Must not expire" />
         <Card style={{ padding: 0 }}>
-          {badges.map((b, i) => (
+          {badges.map((b, i) => {
+            const proof = b.item ? store.documentsFor(b.item)[0] : undefined;
+            return (
+            <View key={b.kind + (b.label ?? '')} style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: i ? 1 : 0, borderTopColor: t.border }}>
             <Pressable
-              key={b.kind + (b.label ?? '')}
               accessibilityRole="button"
               onPress={() => nav.push({ name: 'compliance', vehicleId: id, kind: b.kind, id: b.item?.id })}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, opacity: pressed ? 0.6 : 1, borderTopWidth: i ? 1 : 0, borderTopColor: t.border })}
+              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, opacity: pressed ? 0.6 : 1 })}
             >
               <Ionicons name={KIND_ICON[b.kind]!} size={24} color={t.muted} />
               <View style={{ flex: 1, gap: 4 }}>
@@ -137,7 +148,22 @@ export function VehicleScreen({ id }: { id: string }) {
               </View>
               <StatusPill status={b.status} text={describeDays(b.status, b.daysLeft)} />
             </Pressable>
-          ))}
+            {proof ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={'View ' + (proof.title || proof.fileName)}
+                onPress={() => void openDocument(proof)}
+                hitSlop={8}
+                style={({ pressed }) => ({ marginRight: 12, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center', backgroundColor: t.raised, opacity: pressed ? 0.6 : 1 })}
+              >
+                <T bold small style={{ color: t.accent }}>
+                  View
+                </T>
+              </Pressable>
+            ) : null}
+            </View>
+            );
+          })}
         </Card>
         <Button title="Track something else" icon="add" variant="ghost" onPress={() => nav.push({ name: 'compliance', vehicleId: id, kind: 'other' })} />
 
@@ -194,7 +220,7 @@ export function VehicleScreen({ id }: { id: string }) {
           <Card style={{ padding: 0 }}>
             {documents.map((d, i) => (
               <View key={d.id} style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: i ? 1 : 0, borderTopColor: t.border }}>
-                <Pressable accessibilityRole="button" accessibilityHint="Opens the document" onPress={() => void openDocument(d)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, opacity: pressed ? 0.6 : 1 })}>
+                <Pressable accessibilityRole="button" accessibilityHint="Shows the document" onPress={() => void openDocument(d)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, opacity: pressed ? 0.6 : 1 })}>
                   <Ionicons name={d.mimeType === 'application/pdf' ? 'document-text-outline' : 'image-outline'} size={24} color={t.muted} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <T bold numberOfLines={1}>
@@ -205,6 +231,7 @@ export function VehicleScreen({ id }: { id: string }) {
                     </T>
                   </View>
                 </Pressable>
+                <IconButton icon="share-outline" label={'Share ' + (d.title || d.fileName)} onPress={() => void shareDocument(d)} />
                 <IconButton icon="trash-outline" label={'Delete ' + (d.title || d.fileName)} onPress={() => confirmRemove(d.title || d.fileName, d)} />
               </View>
             ))}

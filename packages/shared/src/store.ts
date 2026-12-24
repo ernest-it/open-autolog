@@ -399,6 +399,22 @@ export class AutologStore {
       .sort((a, b) => b.createdAt - a.createdAt);
   }
 
+  /**
+   * Documents that prove an expiry item, e.g. the insurance card: those attached to the item
+   * itself first, then those attached to the items it replaced when it was renewed.
+   */
+  documentsFor(item: ComplianceItem): Attachment[] {
+    const same = new Set(
+      this.all('complianceItems')
+        .filter((c) => c.vehicleId === item.vehicleId && c.kind === item.kind && (c.label ?? null) === (item.label ?? null))
+        .map((c) => c.id),
+    );
+    const own = (a: Attachment) => (a.complianceItemId === item.id ? 0 : 1);
+    return this.documents(item.vehicleId)
+      .filter((a) => a.complianceItemId != null && same.has(a.complianceItemId))
+      .sort((a, b) => own(a) - own(b) || b.createdAt - a.createdAt);
+  }
+
   /** Makes `data` the vehicle's photo, replacing any earlier one. The caller stores the file under the returned id. */
   setPhoto(vehicleId: string, data: Pick<Attachment, 'fileName' | 'mimeType' | 'size' | 'width' | 'height'> & { id?: string }): Attachment {
     for (const a of this.all('attachments')) if (a.vehicleId === vehicleId && a.kind === 'photo') this.remove('attachments', a.id);

@@ -43,6 +43,27 @@ describe('files', () => {
     expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
   });
 
+  it('finds the document that proves an expiry item, also after a renewal', async () => {
+    let t = 1000;
+    const store = new AutologStore(new MemoryStorage(), { now: () => t++ });
+    await store.init();
+    const car = store.addVehicle({ name: 'Car' });
+    const doc = (title: string, complianceItemId: string | null) =>
+      store.insert('attachments', { vehicleId: car.id, kind: 'document', title, complianceItemId, fileName: title + '.pdf', mimeType: 'application/pdf', size: 30, width: null, height: null, cropLeft: null, cropTop: null, cropWidth: null, cropHeight: null });
+    const blank = { label: null, issuedOn: null, provider: null, reference: null, costCents: null, currency: null, notes: null, renewedFromId: null, supersededAt: null };
+    const insurance = store.insert('complianceItems', { ...blank, vehicleId: car.id, kind: 'insurance', expiresOn: '2027-01-01' });
+    const registration = store.insert('complianceItems', { ...blank, vehicleId: car.id, kind: 'registration', expiresOn: '2027-01-01' });
+    doc('Old card', insurance.id);
+    doc('Loose paper', null);
+    expect(store.documentsFor(insurance).map((d) => d.title)).toEqual(['Old card']);
+    expect(store.documentsFor(registration)).toEqual([]);
+
+    const renewed = store.renewCompliance(insurance.id, { expiresOn: '2028-01-01' })!;
+    expect(store.documentsFor(renewed).map((d) => d.title)).toEqual(['Old card']);
+    doc('New card', renewed.id);
+    expect(store.documentsFor(renewed).map((d) => d.title)).toEqual(['New card', 'Old card']);
+  });
+
   it('keeps one photo per vehicle and removes files with the vehicle', async () => {
     let t = 1000;
     const store = new AutologStore(new MemoryStorage(), { now: () => t++ });

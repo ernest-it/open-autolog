@@ -1,13 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { costTotals, fileProblem, formatBytes, kindName, randomId, reminderState, sniffMime, type Attachment, type ComplianceKind, type Reminder, type ReminderState, type Status } from '@open-autolog/shared';
 import { CropScreen, CroppedPhoto } from '../crop';
 import { useDialog } from '../dialog';
-import { downloadAttachment, imageSize, readBytes, rememberFile, uploadFile } from '../files';
+import { downloadAttachment, imageSize, readBytes, rememberFile, uploadFile, useFileUrl, viewPdf } from '../files';
 import { navigate } from '../router';
 import { useStore } from '../state';
 import { ComplianceForm, DocumentForm, MaintenanceForm, OdometerForm, ReminderForm, VehicleForm } from '../forms';
 import { Icon } from '../icons';
-import { StatusPill, describeDays, formatDay, formatMoney, formatNumber, vehicleSubtitle } from '../ui';
+import { StatusPill, describeDays, formatDay, formatMoney, formatNumber, vehicleSubtitle, Modal } from '../ui';
 
 type Open =
   | { t: 'vehicle' }
@@ -16,6 +16,7 @@ type Open =
   | { t: 'odometer' }
   | { t: 'document' }
   | { t: 'crop' }
+  | { t: 'view'; id: string }
   | { t: 'reminder'; id?: string };
 
 const REMINDER_PILL: Record<ReminderState, { status: Status; text: string }> = {
@@ -52,6 +53,16 @@ export function VehiclePage({ id }: { id: string }) {
       await dialog.alert('Could not add the photo', (e as Error).message);
     } finally {
       setPhotoBusy(false);
+    }
+  }
+
+  /** Images open here in the page; PDFs open in a new tab with the browser's own viewer. */
+  async function view(a: Attachment) {
+    if (a.mimeType !== 'application/pdf') return setOpen({ t: 'view', id: a.id });
+    try {
+      if (!(await viewPdf(a))) await dialog.alert('The browser blocked the new tab', 'Allow pop-ups for this site to view PDFs here, or use Download.');
+    } catch (e) {
+      await dialog.alert('Could not open the document', (e as Error).message);
     }
   }
 
@@ -150,18 +161,26 @@ export function VehiclePage({ id }: { id: string }) {
             </button>
           </div>
           <ul className="list">
-            {badges.map((b) => (
-              <li key={b.kind + (b.label ?? '')}>
-                <button className="list-btn" onClick={() => setOpen({ t: 'compliance', kind: b.kind, id: b.item?.id })}>
-                  <span>
-                    <strong>{kindName(b.kind, b.label)}</strong>
-                    <br />
-                    <span className="muted small">{b.item ? 'Until ' + formatDay(b.item.expiresOn) : 'Add the expiry date'}</span>
-                  </span>
-                  <StatusPill status={b.status} text={describeDays(b.status, b.daysLeft)} />
-                </button>
-              </li>
-            ))}
+            {badges.map((b) => {
+              const proof = b.item ? store.documentsFor(b.item)[0] : undefined;
+              return (
+                <li key={b.kind + (b.label ?? '')} className="row nowrap">
+                  <button className="list-btn" onClick={() => setOpen({ t: 'compliance', kind: b.kind, id: b.item?.id })}>
+                    <span>
+                      <strong>{kindName(b.kind, b.label)}</strong>
+                      <br />
+                      <span className="muted small">{b.item ? 'Until ' + formatDay(b.item.expiresOn) : 'Add the expiry date'}</span>
+                    </span>
+                    <StatusPill status={b.status} text={describeDays(b.status, b.daysLeft)} />
+                  </button>
+                  {proof && (
+                    <button className="soft small view-btn" title={proof.title || proof.fileName} aria-label={'View ' + (proof.title || proof.fileName)} onClick={() => void view(proof)}>
+                      View
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
 
           <div className="section-head">
@@ -245,7 +264,10 @@ export function VehiclePage({ id }: { id: string }) {
                       {[itemName(d.complianceItemId), d.mimeType === 'application/pdf' ? 'PDF' : 'Image', formatBytes(d.size)].filter(Boolean).join(' · ')}
                     </span>
                   </span>
-                  <button className="soft small" onClick={() => void download(d)}>
+                  <button className="soft small" aria-label={'View ' + (d.title || d.fileName)} onClick={() => void view(d)}>
+                    View
+                  </button>
+                  <button className="ghost small" onClick={() => void download(d)}>
                     Download
                   </button>
                   <button
@@ -289,6 +311,7 @@ export function VehiclePage({ id }: { id: string }) {
       {open?.t === 'maintenance' && <MaintenanceForm vehicleId={id} id={open.id} onClose={close} />}
       {open?.t === 'odometer' && <OdometerForm vehicleId={id} onClose={close} />}
       {open?.t === 'document' && <DocumentForm vehicleId={id} onClose={close} />}
+      {open?.t === 'view' && store.get('attachments', open.id) && <ImageViewer doc={store.get('attachments', open.id)!} onClose={close} onDownload={download} />}
       {open?.t === 'crop' && photo && (
         <CropScreen
           photo={photo}
@@ -301,5 +324,25 @@ export function VehiclePage({ id }: { id: string }) {
       )}
       {open?.t === 'reminder' && <ReminderForm vehicleId={id} id={open.id} onClose={close} />}
     </div>
+  );
+}
+
+function ImageViewer({ doc, onClose, onDownload }: { doc: Attachment; onClose: () => void; onDownload: (a: Attachment) => Promise<void> }) {
+  const url = useFileUrl(doc.id);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Modal title={doc.title || doc.fileName} onClose={onClose}>
+      <div className="viewer">{url ? <img src={url} alt={doc.title || doc.fileName} /> : <p className="muted">{waited ? 'This file has not reached the server yet. Open the device it was added on so it can upload.' : 'Loading…'}</p>}</div>
+      <div className="row modal-actions">
+        <button onClick={() => void onDownload(doc)}>Download</button>
+        <button className="primary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Modal>
   );
 }
