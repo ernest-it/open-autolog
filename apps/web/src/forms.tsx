@@ -4,7 +4,10 @@ import {
   ODOMETER_UNITS,
   addMonths,
   kindName,
+  fileProblem,
   normalizeVin,
+  randomId,
+  sniffMime,
   type ComplianceKind,
   type MaintenanceCategory,
   vinProblem,
@@ -12,6 +15,7 @@ import {
   type VinDetails,
 } from '@open-autolog/shared';
 import { useDialog } from './dialog';
+import { readBytes, rememberFile, uploadFile } from './files';
 import { api, usePrefs, useStore } from './state';
 import { Modal, formatDay, formatNumber, parseMoney, parseWhole } from './ui';
 
@@ -560,6 +564,84 @@ export function ReminderForm({ vehicleId, id, onClose }: { vehicleId: string; id
         Notes
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={10000} />
       </label>
+    </FormModal>
+  );
+}
+
+// ---- documents --------------------------------------------------------------
+
+export function DocumentForm({ vehicleId, onClose }: { vehicleId: string; onClose: () => void }) {
+  const store = useStore();
+  const [file, setFile] = useState<File | null>(null);
+  const [title, setTitle] = useState('');
+  // The name suggested from the file; replaced when another file is chosen, unless it was edited.
+  const [suggested, setSuggested] = useState('');
+  const [itemId, setItemId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Documents can hang off the expiry item they prove, e.g. the insurance card.
+  const items = store.badges(vehicleId).filter((b) => b.item);
+
+  const save = async () => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const bytes = await readBytes(file);
+      const problem = fileProblem(bytes, 'document');
+      if (problem) throw new Error(problem);
+      const mimeType = sniffMime(bytes)!;
+      const id = randomId();
+      await uploadFile(id, bytes);
+      rememberFile(id, bytes, mimeType);
+      store.insert('attachments', {
+        id, vehicleId, kind: 'document', title: title.trim() || file.name.replace(/\.[^.]+$/, '') || 'Document', complianceItemId: itemId || null,
+        fileName: file.name.slice(0, 255), mimeType, size: bytes.length, width: null, height: null, cropLeft: null, cropTop: null, cropWidth: null, cropHeight: null,
+      });
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormModal title="Add a document" onClose={onClose} onSave={() => void save()} canSave={!!file && !busy}>
+      <label>
+        File
+        <input
+          type="file"
+          accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+          onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            setFile(f);
+            setError(null);
+            const name = f ? f.name.replace(/\.[^.]+$/, '') : '';
+            if (!title.trim() || title === suggested) setTitle(name);
+            setSuggested(name);
+          }}
+        />
+      </label>
+      <p className="muted small">PDF, JPEG or PNG, up to 15 MB. For example a registration card, insurance card or inspection report.</p>
+      <label>
+        Name
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Insurance card" maxLength={200} />
+      </label>
+      {items.length > 0 && (
+        <label>
+          Belongs to
+          <select value={itemId} onChange={(e) => setItemId(e.target.value)}>
+            <option value="">The vehicle in general</option>
+            {items.map((b) => (
+              <option key={b.item!.id} value={b.item!.id}>
+                {kindName(b.kind, b.label)} (until {formatDay(b.item!.expiresOn)})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {busy && <p className="muted">Uploading…</p>}
+      {error && <p className="error">{error}</p>}
     </FormModal>
   );
 }

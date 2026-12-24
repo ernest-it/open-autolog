@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { expirySummary, kindName, worstStatus } from '@open-autolog/shared';
 import { navigate } from '../router';
 import { useStore } from '../state';
+import { CroppedPhoto } from '../crop';
 import { VehicleForm } from '../forms';
 import { Icon } from '../icons';
 import { StatusPill, describeDays, vehicleSubtitle } from '../ui';
@@ -44,8 +45,10 @@ export function GaragePage() {
             {vehicles.map((v) => {
               const badges = store.badges(v.id);
               const sub = [vehicleSubtitle(v), v.plate].filter(Boolean).join(' · ');
+              const photo = store.photo(v.id);
               return (
                 <button key={v.id} className="card vehicle-card" onClick={() => navigate('vehicles/' + v.id)}>
+                  {photo && <CroppedPhoto photo={photo} className="card-photo" />}
                   <span className={'vehicle-head ' + worstStatus(badges)}>
                     <Icon name="car" size={30} />
                     <span className="grow">

@@ -9,11 +9,13 @@ It is built to work on its own on your phone. A small self-hosted server is opti
 Early. What exists today:
 
 - **Shared core** (`packages/shared`): the data model, expiry and reminder logic, backup format, and the offline-first store with sync.
-- **Server** (`apps/server`): accounts, sync and backup export. One process, one SQLite file.
-- **Web UI** (`apps/web`): served by the server. Vehicles with status badges, an Upcoming list across all vehicles, expiry dates with renewal history, service history, odometer, reminders, VIN lookup, backup and restore, themes.
-- **Phone app** (`apps/mobile`, Expo / React Native): vehicle cards with status badges, expiry dates with renewal history, local reminders before things expire, service history, odometer, repeating reminders, backup and restore, and VIN lookup, and optional sign-in to a server. Android builds are attached to releases.
+- **Server** (`apps/server`): accounts, sync, backup export, and storage for photos and documents. One process, one SQLite file plus a folder of files.
+- **Web UI** (`apps/web`): served by the server. Vehicles with status badges, an Upcoming list across all vehicles, expiry dates with renewal history, service history, odometer, reminders, VIN lookup, a photo per vehicle with a crop screen, documents (upload and download), backup and restore, themes.
+- **Phone app** (`apps/mobile`, Expo / React Native): vehicle cards with status badges, expiry dates with renewal history, local reminders before things expire, service history, odometer, repeating reminders, VIN lookup, a photo per vehicle with a crop screen, documents (registration card, insurance card and the like, opened with the phone's own viewer), backup and restore, and optional sign-in to a server. Android builds are attached to releases.
 
-Not built yet: vehicle photos and documents, an iPhone build.
+Photos and documents are PDF, JPEG or PNG, up to 15 MB each. Cropping a photo only records which part to show; the file is never altered. The JSON backup lists photos and documents but does not contain the files themselves.
+
+Not built yet: an iPhone build.
 
 ## Self-hosting
 
@@ -26,12 +28,13 @@ docker compose up -d
 
 Then open http://localhost:8080 and create the first account. **The first account becomes the admin**, so create it before exposing the server to anyone else. In the phone app, Settings → Connect a server takes the same address.
 
-Everything is kept in the `/data` volume as one SQLite file; back that volume up. To upgrade: `docker compose pull && docker compose up -d`.
+Everything is kept in the `/data` volume: one SQLite file, and photos and documents under `files/`. Back that volume up. To upgrade: `docker compose pull && docker compose up -d`.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `ALLOW_REGISTRATION` | `false` | The first account can always be created. `true` lets anyone who can reach the server create more accounts. |
 | `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, nginx) so rate limits use the visitor's address. Leave `false` when the server is reached directly, or visitors could fake their address. |
+| `FILE_QUOTA_MB` | `2048` | Most megabytes of photos and documents one account may store. |
 | `PORT` | `8080` | Port inside the container. |
 | `LOG_LEVEL` | `info` | `silent`, `error`, `warn`, `info` or `debug`. |
 

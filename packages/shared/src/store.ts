@@ -6,8 +6,10 @@
 //   revision. With no server set, the store simply works on its own.
 
 import { makeBackup, type Backup, type ParsedBackup } from './backup';
+import { cropFields, type Crop } from './crop';
 import {
   COLLECTION_NAMES,
+  type Attachment,
   type ChangeSet,
   type CollectionName,
   type ComplianceItem,
@@ -64,7 +66,7 @@ export function randomId(): string {
 }
 
 /** Collections whose rows belong to a vehicle and go when it goes. */
-const VEHICLE_CHILDREN = ['complianceItems', 'maintenanceRecords', 'odometerReadings', 'reminders'] as const;
+const VEHICLE_CHILDREN = ['complianceItems', 'maintenanceRecords', 'odometerReadings', 'reminders', 'attachments'] as const;
 
 export class AutologStore {
   private maps: Maps = Object.fromEntries(COLLECTION_NAMES.map((c) => [c, new Map()])) as unknown as Maps;
@@ -381,6 +383,31 @@ export class AutologStore {
       completedOn: null,
       notes: r.notes,
     });
+  }
+
+  // ---- photos and documents ---------------------------------------------------------
+  /** The photo shown for a vehicle: the newest one. */
+  photo(vehicleId: string): Attachment | undefined {
+    return this.all('attachments')
+      .filter((a) => a.vehicleId === vehicleId && a.kind === 'photo')
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+  }
+
+  documents(vehicleId: string): Attachment[] {
+    return this.all('attachments')
+      .filter((a) => a.vehicleId === vehicleId && a.kind === 'document')
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /** Makes `data` the vehicle's photo, replacing any earlier one. The caller stores the file under the returned id. */
+  setPhoto(vehicleId: string, data: Pick<Attachment, 'fileName' | 'mimeType' | 'size' | 'width' | 'height'> & { id?: string }): Attachment {
+    for (const a of this.all('attachments')) if (a.vehicleId === vehicleId && a.kind === 'photo') this.remove('attachments', a.id);
+    return this.insert('attachments', { vehicleId, kind: 'photo', title: null, complianceItemId: null, ...cropFields(null), ...data });
+  }
+
+  /** Chooses the part of a photo shown on the card; null shows the whole photo again. */
+  setCrop(attachmentId: string, crop: Crop | null) {
+    return this.update('attachments', attachmentId, cropFields(crop));
   }
 
   // ---- settings ---------------------------------------------------------------------

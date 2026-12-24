@@ -3,6 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { expirySummary, kindName, worstStatus, type Vehicle } from '@open-autolog/shared';
 import { useNav } from '../nav';
 import { useStore } from '../state';
+import { CroppedPhoto } from './Crop';
 import { Button, Card, Header, IconButton, Screen, StatusPill, T, describeDays, useTheme } from '../ui';
 
 export function vehicleSubtitle(v: Vehicle): string {
@@ -44,8 +45,10 @@ export function HomeScreen() {
               const badges = store.badges(v.id);
               const worst = worstStatus(badges);
               const sub = vehicleSubtitle(v);
+              const photo = store.photo(v.id);
               return (
                 <Card key={v.id} onPress={() => nav.push({ name: 'vehicle', id: v.id })} style={{ padding: 0, overflow: 'hidden' }}>
+                  {photo ? <CroppedPhoto photo={photo} /> : null}
                   <View style={{ backgroundColor: t.status[worst].bg, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <Ionicons name="car-sport" size={34} color={t.status[worst].fg} />
                     <View style={{ flex: 1 }}>

@@ -4,6 +4,10 @@ export interface Config {
   host: string;
   port: number;
   databaseFile: string;
+  /** Folder for photos and documents; one sub-folder per account. */
+  filesDir: string;
+  /** Most bytes of files one account may keep. */
+  fileQuotaBytes: number;
   webDir: string | null;
   allowRegistration: boolean;
   trustProxy: boolean;
@@ -19,6 +23,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: env.HOST ?? '0.0.0.0',
     port: Number(env.PORT ?? 8080),
     databaseFile: env.DATABASE_FILE ?? path.join(dataDir, 'open-autolog.db'),
+    filesDir: env.FILES_DIR ?? path.join(dataDir, 'files'),
+    fileQuotaBytes: Number(env.FILE_QUOTA_MB ?? 2048) * 1024 * 1024,
     webDir: env.WEB_DIR ?? null,
     // The very first account can always be created (and becomes admin).
     allowRegistration: bool(env.ALLOW_REGISTRATION, false),

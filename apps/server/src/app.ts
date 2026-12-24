@@ -4,11 +4,12 @@ import fastifyStatic from '@fastify/static';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BACKUP_FORMAT, COLLECTION_NAMES, VinLookupError, decodeVin, syncRequestSchema } from '@open-autolog/shared';
+import { ATTACHMENT_MIME_TYPES, BACKUP_FORMAT, COLLECTION_NAMES, MAX_ATTACHMENT_BYTES, VinLookupError, decodeVin, syncRequestSchema } from '@open-autolog/shared';
 import { z } from 'zod';
 import { RateLimiter, createSession, hashPassword, userForToken, verifyPassword, type User } from './auth';
 import type { Config } from './config';
 import { openDatabase, type DB } from './db';
+import { FILE_ID, FileStore } from './files';
 import { allRows, applyChanges, pullChanges } from './sync';
 import { VERSION } from './version';
 
@@ -48,6 +49,7 @@ export function buildApp(config: Config, db: DB = openDatabase(config.databaseFi
   const LARGE_BODY = 50 * 1024 * 1024;
   const authLimiter = new RateLimiter(20, 15 * 60 * 1000);
   const vinLimiter = new RateLimiter(30, 10 * 60 * 1000);
+  const files = new FileStore(db, config.filesDir, config.fileQuotaBytes);
 
   app.addHook('onSend', async (_req, reply) => {
     reply.header('x-content-type-options', 'nosniff');
@@ -179,8 +181,44 @@ export function buildApp(config: Config, db: DB = openDatabase(config.databaseFi
     r.post('/api/v1/sync', { bodyLimit: LARGE_BODY }, async (req) => {
       const body = syncRequestSchema.parse(req.body);
       const { rejected } = applyChanges(db, req.user!.id, body.changes);
+      // A deleted photo or document takes its file with it.
+      if (Array.isArray(body.changes.attachments) && body.changes.attachments.length) files.removeOrphans(req.user!.id);
       const pulled = pullChanges(db, req.user!.id, body.since);
       return { ...pulled, rejected };
+    });
+
+    // ---- files: the bytes of photos and documents ------------------------------
+    // The attachments collection (synced like everything else) describes each file; these
+    // routes carry the bytes under the same id. Ids are per account: one account can never
+    // read, replace or delete another's file, even with the same id.
+    r.addContentTypeParser(['application/octet-stream', ...ATTACHMENT_MIME_TYPES], { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+
+    r.put<{ Params: { id: string } }>('/api/v1/files/:id', { bodyLimit: MAX_ATTACHMENT_BYTES }, async (req, reply) => {
+      if (!FILE_ID.test(req.params.id)) return reply.code(400).send({ error: 'bad file id' });
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) return reply.code(400).send({ error: 'send the file as the request body' });
+      const stored = files.put(req.user!.id, req.params.id, req.body);
+      if (stored === 'type') return reply.code(415).send({ error: 'Only PDF, JPEG and PNG files can be stored.' });
+      if (stored === 'quota') return reply.code(507).send({ error: 'This account has no room left for files.' });
+      return stored;
+    });
+
+    r.get<{ Params: { id: string } }>('/api/v1/files/:id', async (req, reply) => {
+      const found = FILE_ID.test(req.params.id) ? files.read(req.user!.id, req.params.id) : undefined;
+      if (!found) return reply.code(404).send({ error: 'not found' });
+      // PDFs are only ever downloaded, never shown inside the page.
+      const disposition = found.file.mimeType === 'application/pdf' ? 'attachment' : 'inline';
+      return reply
+        .header('content-type', found.file.mimeType)
+        .header('content-disposition', `${disposition}; filename="${files.downloadName(req.user!.id, found.file)}"`)
+        // Not kept by the browser: a deleted insurance card should not live on in its cache.
+        .header('cache-control', 'private, no-store')
+        .send(found.bytes);
+    });
+
+    r.delete<{ Params: { id: string } }>('/api/v1/files/:id', async (req, reply) => {
+      if (!FILE_ID.test(req.params.id)) return reply.code(400).send({ error: 'bad file id' });
+      files.remove(req.user!.id, req.params.id);
+      return { ok: true };
     });
 
     /**
@@ -212,6 +250,7 @@ export function buildApp(config: Config, db: DB = openDatabase(config.databaseFi
       const u = db.prepare('SELECT passwordHash FROM users WHERE id = ?').get(req.user!.id) as { passwordHash: string };
       if (!(await verifyPassword(body.password, u.passwordHash))) return reply.code(401).send({ error: 'password is wrong' });
       db.prepare('DELETE FROM users WHERE id = ?').run(req.user!.id);
+      files.removeUser(req.user!.id);
       return { ok: true };
     });
   });

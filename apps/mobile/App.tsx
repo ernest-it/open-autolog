@@ -5,7 +5,8 @@ import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { NavContext, type Nav, type Route } from './src/nav';
 import { ConnectScreen } from './src/screens/Connect';
-import { ComplianceForm, MaintenanceForm, OdometerForm, ReminderForm, VehicleForm } from './src/screens/Forms';
+import { CropScreen } from './src/screens/Crop';
+import { ComplianceForm, DocumentForm, MaintenanceForm, OdometerForm, ReminderForm, VehicleForm } from './src/screens/Forms';
 import { HomeScreen } from './src/screens/Home';
 import { SettingsScreen } from './src/screens/Settings';
 import { VehicleScreen } from './src/screens/Vehicle';
@@ -90,6 +91,8 @@ function Root() {
       : route.name === 'maintenance' ? <MaintenanceForm key={key} vehicleId={route.vehicleId} id={route.id} />
       : route.name === 'odometer' ? <OdometerForm key={key} vehicleId={route.vehicleId} />
       : route.name === 'reminder' ? <ReminderForm key={key} vehicleId={route.vehicleId} id={route.id} />
+      : route.name === 'crop' ? <CropScreen key={key} attachmentId={route.attachmentId} />
+      : route.name === 'document' ? <DocumentForm key={key} vehicleId={route.vehicleId} />
       : route.name === 'settings' ? <SettingsScreen key={key} account={account} onDisconnect={() => void switchAccount({ server: null }, true)} />
       : route.name === 'connect' ? <ConnectScreen key={key} onBack={nav.pop} onDone={(a) => void switchAccount(a, true)} />
       : <HomeScreen />;

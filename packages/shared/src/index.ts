@@ -5,3 +5,5 @@ export * from './store';
 export * from './notify';
 export * from './vin';
 export * from './theme';
+export * from './crop';
+export * from './files';

@@ -284,3 +284,25 @@ label > .row > input { color: var(--text); font-weight: 400; }
 .file-button input { display: none; }
 .file-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .theme-preview .status-row { padding: 0.35rem 0; }
+
+/* photos, cropped by position rather than by altering the file */
+.photo-box { display: block; position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: var(--surface-2); border-radius: var(--radius); }
+.photo-box img { position: absolute; max-width: none; user-select: none; }
+.photo-block { margin: 0 0 1rem; }
+.photo-block .photo-box { max-width: 480px; margin-bottom: 0.5rem; }
+.vehicle-card .card-photo { margin: 0 -1.1rem; border-radius: 0; }
+.vehicle-card .card-photo + .vehicle-head { margin-top: 0; }
+
+/* crop screen: a fixed frame, the photo moves behind it */
+.crop-screen { position: fixed; inset: 0; z-index: 80; background: #0b0b0d; color: #f2f2f5; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.crop-hint { margin: 0; padding: 0.8rem 1rem 0; text-align: center; color: #bbbbbb; font-size: 0.9rem; }
+.crop-area { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; outline: none; }
+.crop-area:active { cursor: grabbing; }
+.crop-area:focus-visible .crop-frame { border-color: var(--accent); }
+.crop-area img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; pointer-events: none; }
+.crop-dim { position: absolute; background: rgba(0, 0, 0, 0.69); pointer-events: none; }
+.crop-frame { position: absolute; border: 2px solid #ffffff; box-sizing: border-box; pointer-events: none; }
+.crop-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #bbbbbb; }
+.crop-bar { display: flex; gap: 0.5rem; padding: 0.6rem 0.8rem 0.9rem; }
+.crop-bar button { flex: 1; background: #26272e; color: #f2f2f5; white-space: nowrap; padding-left: 0.5rem; padding-right: 0.5rem; }
+.crop-bar button.primary { background: var(--accent); color: var(--on-accent); }

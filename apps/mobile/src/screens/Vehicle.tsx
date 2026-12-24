@@ -1,9 +1,13 @@
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, View } from 'react-native';
+import * as Sharing from 'expo-sharing';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { costTotals, kindName, reminderState, type Reminder, type ReminderState } from '@open-autolog/shared';
+import { costTotals, formatBytes, kindName, reminderState, type Attachment, type Reminder, type ReminderState } from '@open-autolog/shared';
+import { ensureLocal, imageSize, pickFile } from '../files';
 import { useNav } from '../nav';
 import { useStore } from '../state';
 import { Button, Card, Header, IconButton, Screen, StatusPill, T, describeDays, formatDay, formatMoney, formatNumber, useTheme, type IconName } from '../ui';
+import { CroppedPhoto } from './Crop';
 import { vehicleSubtitle } from './Home';
 
 const KIND_ICON: Record<string, IconName> = {
@@ -24,6 +28,7 @@ export function VehicleScreen({ id }: { id: string }) {
   const t = useTheme();
   const nav = useNav();
   const store = useStore();
+  const [busy, setBusy] = useState(false);
   const v = store.get('vehicles', id);
   if (!v) {
     return (
@@ -46,6 +51,44 @@ export function VehicleScreen({ id }: { id: string }) {
     .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || (a.r.dueOn ?? '9').localeCompare(b.r.dueOn ?? '9'));
   const totals = costTotals([...records, ...store.all('complianceItems').filter((c) => c.vehicleId === id)]);
   const sub = vehicleSubtitle(v);
+  const photo = store.photo(id);
+  const documents = store.documents(id);
+  const itemName = (itemId: string | null) => {
+    const b = itemId ? badges.find((x) => x.item?.id === itemId) : undefined;
+    return b ? kindName(b.kind, b.label) : null;
+  };
+
+  const addPhoto = async () => {
+    setBusy(true);
+    try {
+      const picked = await pickFile('photo');
+      if (!picked) return;
+      const size = await imageSize(picked.uri);
+      const added = store.setPhoto(id, { id: picked.id, fileName: picked.fileName, mimeType: picked.mimeType, size: picked.size, ...size });
+      // Straight to choosing what the card shows.
+      nav.push({ name: 'crop', attachmentId: added.id });
+    } catch (e) {
+      Alert.alert('Could not add the photo', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Hands a document to the system, which offers the apps that can show or send it. */
+  const openDocument = async (d: Attachment) => {
+    try {
+      const uri = await ensureLocal(d);
+      await Sharing.shareAsync(uri, { mimeType: d.mimeType, dialogTitle: d.title ?? d.fileName });
+    } catch (e) {
+      Alert.alert('Could not open the document', (e as Error).message);
+    }
+  };
+
+  const confirmRemove = (what: string, a: Attachment) =>
+    Alert.alert('Delete ' + what + '?', 'It is removed from every device.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => store.remove('attachments', a.id) },
+    ]);
 
   const dueText = (r: Reminder) =>
     [r.dueOn ? formatDay(r.dueOn) : null, r.dueOdometer != null ? `${formatNumber(r.dueOdometer)} ${v.odometerUnit}` : null].filter(Boolean).join(' or ') || 'No due date';
@@ -54,6 +97,19 @@ export function VehicleScreen({ id }: { id: string }) {
     <View style={{ flex: 1 }}>
       <Header title={v.name} onBack={nav.pop} right={<IconButton icon="create-outline" label="Edit vehicle" onPress={() => nav.push({ name: 'vehicleForm', id })} />} />
       <Screen>
+        {photo ? (
+          <>
+            <CroppedPhoto photo={photo} radius={16} />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button title="Crop" icon="crop-outline" style={{ flex: 1 }} onPress={() => nav.push({ name: 'crop', attachmentId: photo.id })} />
+              <Button title="Replace" variant="ghost" style={{ flex: 1 }} disabled={busy} onPress={() => void addPhoto()} />
+              <Button title="Remove" variant="ghost" style={{ flex: 1 }} onPress={() => confirmRemove('the photo', photo)} />
+            </View>
+          </>
+        ) : (
+          <Button title="Add a photo" icon="image-outline" variant="ghost" disabled={busy} onPress={() => void addPhoto()} />
+        )}
+
         {sub || v.plate || v.vin ? (
           <Card>
             {sub ? <T bold>{sub}</T> : null}
@@ -132,6 +188,29 @@ export function VehicleScreen({ id }: { id: string }) {
           </Card>
         ) : null}
         <Button title="Add a service record" icon="add" variant="ghost" onPress={() => nav.push({ name: 'maintenance', vehicleId: id })} />
+
+        <SectionTitle title="Documents" />
+        {documents.length ? (
+          <Card style={{ padding: 0 }}>
+            {documents.map((d, i) => (
+              <View key={d.id} style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: i ? 1 : 0, borderTopColor: t.border }}>
+                <Pressable accessibilityRole="button" accessibilityHint="Opens the document" onPress={() => void openDocument(d)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, opacity: pressed ? 0.6 : 1 })}>
+                  <Ionicons name={d.mimeType === 'application/pdf' ? 'document-text-outline' : 'image-outline'} size={24} color={t.muted} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T bold numberOfLines={1}>
+                      {d.title || d.fileName}
+                    </T>
+                    <T small muted numberOfLines={1}>
+                      {[itemName(d.complianceItemId), d.mimeType === 'application/pdf' ? 'PDF' : 'Image', formatBytes(d.size)].filter(Boolean).join(' · ')}
+                    </T>
+                  </View>
+                </Pressable>
+                <IconButton icon="trash-outline" label={'Delete ' + (d.title || d.fileName)} onPress={() => confirmRemove(d.title || d.fileName, d)} />
+              </View>
+            ))}
+          </Card>
+        ) : null}
+        <Button title="Add a document" icon="add" variant="ghost" onPress={() => nav.push({ name: 'document', vehicleId: id })} />
 
         {Object.keys(totals).length ? (
           <Card>

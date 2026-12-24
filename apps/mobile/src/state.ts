@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import Storage from 'expo-sqlite/kv-store';
 import { AutologStore, type ChangeSet, type OdometerUnit, type Snapshot, type StorageAdapter } from '@open-autolog/shared';
+import { setFileServer, syncFiles } from './files';
 import { rescheduleNotices } from './notify';
 
 /** Snapshot kept in on-device SQLite. */
@@ -70,7 +71,14 @@ export async function initStore(account: Account, carry?: ChangeSet) {
 
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
   let interval: ReturnType<typeof setInterval> | undefined;
-  const trySync = () => void store.sync().catch(() => {});
+  // Files follow the rows: once the server knows about an attachment, its file is sent up.
+  const trySync = () =>
+    void store
+      .sync()
+      .catch(() => {})
+      .then(() => syncFiles(store));
+  setFileServer(account.server);
+  if (!account.server) void syncFiles(store);
   if (account.server) {
     store.server = { baseUrl: account.server.baseUrl, token: account.server.token };
     trySync();

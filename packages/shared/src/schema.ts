@@ -29,6 +29,15 @@ export const MAINTENANCE_CATEGORIES = [
 ] as const;
 export type MaintenanceCategory = (typeof MAINTENANCE_CATEGORIES)[number];
 
+/** A file kept with a vehicle: its photo, or a document such as a registration or insurance card. */
+export const ATTACHMENT_KINDS = ['photo', 'document'] as const;
+export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
+
+/** The only file types accepted. The server checks the file's first bytes, not its name. */
+export const ATTACHMENT_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'] as const;
+export type AttachmentMime = (typeof ATTACHMENT_MIME_TYPES)[number];
+export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+
 export const ODOMETER_UNITS = ['mi', 'km'] as const;
 export type OdometerUnit = (typeof ODOMETER_UNITS)[number];
 
@@ -115,6 +124,31 @@ export const reminderSchema = baseRow.extend({
   notes: text(10_000).nullable(),
 });
 
+const fraction = z.number().min(0).max(1);
+
+/**
+ * Describes a file; the bytes themselves travel separately (PUT/GET /api/v1/files/:id, same id).
+ * The crop only changes how a photo is shown on the vehicle card: the file is never altered.
+ */
+export const attachmentSchema = baseRow.extend({
+  vehicleId: id,
+  kind: z.enum(ATTACHMENT_KINDS),
+  title: text(200).nullable(),
+  /** The expiry item a document proves, e.g. the insurance card for the insurance. */
+  complianceItemId: id.nullable(),
+  fileName: text(255),
+  mimeType: z.enum(ATTACHMENT_MIME_TYPES),
+  size: z.number().int().nonnegative().max(MAX_ATTACHMENT_BYTES),
+  /** Pixel size of a photo. */
+  width: z.number().int().positive().nullable(),
+  height: z.number().int().positive().nullable(),
+  /** The part of a photo shown on the card, as fractions of its width and height. All null = whole photo. */
+  cropLeft: fraction.nullable(),
+  cropTop: fraction.nullable(),
+  cropWidth: fraction.nullable(),
+  cropHeight: fraction.nullable(),
+});
+
 /** Key/value settings; `id` is the setting key. */
 export const settingSchema = baseRow.extend({
   value: z.string().max(100_000), // JSON-encoded
@@ -125,6 +159,7 @@ export type ComplianceItem = z.infer<typeof complianceItemSchema>;
 export type MaintenanceRecord = z.infer<typeof maintenanceRecordSchema>;
 export type OdometerReading = z.infer<typeof odometerReadingSchema>;
 export type Reminder = z.infer<typeof reminderSchema>;
+export type Attachment = z.infer<typeof attachmentSchema>;
 export type Setting = z.infer<typeof settingSchema>;
 
 /** Registry of syncable collections, parents before children. */
@@ -134,6 +169,7 @@ export const COLLECTIONS = {
   maintenanceRecords: maintenanceRecordSchema,
   odometerReadings: odometerReadingSchema,
   reminders: reminderSchema,
+  attachments: attachmentSchema,
   settings: settingSchema,
 } as const;
 
@@ -146,6 +182,7 @@ export interface RowTypes {
   maintenanceRecords: MaintenanceRecord;
   odometerReadings: OdometerReading;
   reminders: Reminder;
+  attachments: Attachment;
   settings: Setting;
 }
 

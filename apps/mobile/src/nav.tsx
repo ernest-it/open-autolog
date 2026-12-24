@@ -10,6 +10,8 @@ export type Route =
   | { name: 'maintenance'; vehicleId: string; id?: string }
   | { name: 'odometer'; vehicleId: string }
   | { name: 'reminder'; vehicleId: string; id?: string }
+  | { name: 'crop'; attachmentId: string }
+  | { name: 'document'; vehicleId: string }
   | { name: 'settings' }
   | { name: 'connect' };
 

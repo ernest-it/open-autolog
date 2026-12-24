@@ -1,8 +1,11 @@
-import { useState } from 'react';
-import { costTotals, kindName, reminderState, type ComplianceKind, type Reminder, type ReminderState, type Status } from '@open-autolog/shared';
+import { useRef, useState } from 'react';
+import { costTotals, fileProblem, formatBytes, kindName, randomId, reminderState, sniffMime, type Attachment, type ComplianceKind, type Reminder, type ReminderState, type Status } from '@open-autolog/shared';
+import { CropScreen, CroppedPhoto } from '../crop';
+import { useDialog } from '../dialog';
+import { downloadAttachment, imageSize, readBytes, rememberFile, uploadFile } from '../files';
 import { navigate } from '../router';
 import { useStore } from '../state';
-import { ComplianceForm, MaintenanceForm, OdometerForm, ReminderForm, VehicleForm } from '../forms';
+import { ComplianceForm, DocumentForm, MaintenanceForm, OdometerForm, ReminderForm, VehicleForm } from '../forms';
 import { Icon } from '../icons';
 import { StatusPill, describeDays, formatDay, formatMoney, formatNumber, vehicleSubtitle } from '../ui';
 
@@ -11,6 +14,8 @@ type Open =
   | { t: 'compliance'; kind: ComplianceKind; id?: string }
   | { t: 'maintenance'; id?: string }
   | { t: 'odometer' }
+  | { t: 'document' }
+  | { t: 'crop' }
   | { t: 'reminder'; id?: string };
 
 const REMINDER_PILL: Record<ReminderState, { status: Status; text: string }> = {
@@ -25,6 +30,38 @@ export function VehiclePage({ id }: { id: string }) {
   const store = useStore();
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
+  const dialog = useDialog();
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  async function addPhoto(file: File) {
+    setPhotoBusy(true);
+    try {
+      const bytes = await readBytes(file);
+      const problem = fileProblem(bytes, 'photo');
+      if (problem) throw new Error(problem);
+      const mimeType = sniffMime(bytes)!;
+      const size = await imageSize(bytes, mimeType);
+      const fileId = randomId();
+      await uploadFile(fileId, bytes);
+      rememberFile(fileId, bytes, mimeType);
+      store.setPhoto(id, { id: fileId, fileName: file.name.slice(0, 255), mimeType, size: bytes.length, ...size });
+      // Straight to choosing what the card shows.
+      setOpen({ t: 'crop' });
+    } catch (e) {
+      await dialog.alert('Could not add the photo', (e as Error).message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function download(a: Attachment) {
+    try {
+      await downloadAttachment(a);
+    } catch (e) {
+      await dialog.alert('Could not download', (e as Error).message);
+    }
+  }
   const v = store.get('vehicles', id);
   if (!v || v.deletedAt) {
     return (
@@ -47,6 +84,12 @@ export function VehiclePage({ id }: { id: string }) {
     .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || (a.r.dueOn ?? '9').localeCompare(b.r.dueOn ?? '9'));
   const totals = costTotals([...records, ...store.all('complianceItems').filter((c) => c.vehicleId === id)]);
   const sub = vehicleSubtitle(v);
+  const photo = store.photo(id);
+  const documents = store.documents(id);
+  const itemName = (itemId: string | null) => {
+    const b = itemId ? badges.find((x) => x.item?.id === itemId) : undefined;
+    return b ? kindName(b.kind, b.label) : null;
+  };
   const dueText = (r: Reminder) =>
     [r.dueOn ? formatDay(r.dueOn) : null, r.dueOdometer != null ? formatNumber(r.dueOdometer) + ' ' + v.odometerUnit : null].filter(Boolean).join(' or ') || 'No due date';
 
@@ -62,6 +105,41 @@ export function VehiclePage({ id }: { id: string }) {
       <p className="subtitle">
         {[sub || null, v.color, v.plate ? 'Plate ' + [v.plate, v.plateRegion].filter(Boolean).join(' · ') : null, v.vin ? 'VIN ' + v.vin : null].filter(Boolean).join(' · ') || 'No details yet'}
       </p>
+
+      <div className="photo-block">
+        {photo && <CroppedPhoto photo={photo} />}
+        <div className="row">
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void addPhoto(f);
+            }}
+          />
+          {photo && (
+            <button className="small" onClick={() => setOpen({ t: 'crop' })}>
+              Crop
+            </button>
+          )}
+          <button className={photo ? 'ghost small' : 'small'} disabled={photoBusy} onClick={() => photoInput.current?.click()}>
+            {photoBusy ? 'Uploading…' : photo ? 'Replace photo' : 'Add a photo'}
+          </button>
+          {photo && (
+            <button
+              className="ghost small danger"
+              onClick={async () => {
+                if (await dialog.confirm({ title: 'Remove the photo?', confirmText: 'Remove', destructive: true })) store.remove('attachments', photo.id);
+              }}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      </div>
 
       <div className="columns">
         <div>
@@ -151,6 +229,42 @@ export function VehiclePage({ id }: { id: string }) {
             <p className="muted">No service recorded yet.</p>
           )}
 
+          <div className="section-head">
+            <h2>Documents</h2>
+            <button className="ghost small" onClick={() => setOpen({ t: 'document' })}>
+              Add a document
+            </button>
+          </div>
+          {documents.length ? (
+            <ul className="list">
+              {documents.map((d) => (
+                <li key={d.id} className="row nowrap pad">
+                  <span className="grow">
+                    <strong>{d.title || d.fileName}</strong>
+                    <span className="muted small">
+                      {[itemName(d.complianceItemId), d.mimeType === 'application/pdf' ? 'PDF' : 'Image', formatBytes(d.size)].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <button className="soft small" onClick={() => void download(d)}>
+                    Download
+                  </button>
+                  <button
+                    className="ghost small danger"
+                    aria-label={'Delete ' + (d.title || d.fileName)}
+                    onClick={async () => {
+                      if (await dialog.confirm({ title: 'Delete ' + (d.title || d.fileName) + '?', message: 'The file is removed from the server and every device.', confirmText: 'Delete', destructive: true }))
+                        store.remove('attachments', d.id);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Keep the registration card, insurance card or inspection report here.</p>
+          )}
+
           {Object.keys(totals).length > 0 && (
             <div className="card">
               <p className="eyebrow">Total spent</p>
@@ -174,6 +288,17 @@ export function VehiclePage({ id }: { id: string }) {
       {open?.t === 'compliance' && <ComplianceForm vehicleId={id} kind={open.kind} id={open.id} onClose={close} />}
       {open?.t === 'maintenance' && <MaintenanceForm vehicleId={id} id={open.id} onClose={close} />}
       {open?.t === 'odometer' && <OdometerForm vehicleId={id} onClose={close} />}
+      {open?.t === 'document' && <DocumentForm vehicleId={id} onClose={close} />}
+      {open?.t === 'crop' && photo && (
+        <CropScreen
+          photo={photo}
+          onCancel={close}
+          onDone={(crop) => {
+            store.setCrop(photo.id, crop);
+            close();
+          }}
+        />
+      )}
       {open?.t === 'reminder' && <ReminderForm vehicleId={id} id={open.id} onClose={close} />}
     </div>
   );

@@ -40,6 +40,17 @@ function migrate(db: DB) {
       lastUsedAt INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS sessions_user ON sessions(userId);
+
+    -- Uploaded photos and documents. The bytes are on disk; the row with the same id in
+    -- the attachments collection describes the file.
+    CREATE TABLE IF NOT EXISTS files (
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id TEXT NOT NULL,
+      mimeType TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      createdAt INTEGER NOT NULL,
+      PRIMARY KEY (userId, id)
+    );
   `);
 
   // One table per syncable collection, derived from the shared zod schemas.

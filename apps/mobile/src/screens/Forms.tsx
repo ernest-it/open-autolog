@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Alert, KeyboardAvoidingView, View } from 'react-native';
-import { MAINTENANCE_CATEGORIES, ODOMETER_UNITS, VinLookupError, addMonths, decodeVin, kindName, normalizeVin, type ComplianceKind, type MaintenanceCategory, type OdometerUnit } from '@open-autolog/shared';
+import { formatBytes, MAINTENANCE_CATEGORIES, ODOMETER_UNITS, VinLookupError, addMonths, decodeVin, kindName, normalizeVin, type ComplianceKind, type MaintenanceCategory, type OdometerUnit } from '@open-autolog/shared';
 import { useNav } from '../nav';
+import { pickFile, type PickedFile } from '../files';
 import { allowNotices } from '../notify';
 import { usePrefs, useStore } from '../state';
 import { Button, Chips, DateField, Field, Header, Input, Screen, T, formatDay, parseMoney, parseWhole } from '../ui';
@@ -456,6 +457,65 @@ export function ReminderForm({ vehicleId, id }: { vehicleId: string; id?: string
       <Field label="Notes">
         <Input value={notes} onChangeText={setNotes} multiline maxLength={10000} />
       </Field>
+    </FormScreen>
+  );
+}
+
+export function DocumentForm({ vehicleId }: { vehicleId: string }) {
+  const nav = useNav();
+  const store = useStore();
+  const [file, setFile] = useState<PickedFile | null>(null);
+  const [title, setTitle] = useState('');
+  const [suggested, setSuggested] = useState('');
+  const [itemId, setItemId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  // Documents can hang off the expiry item they prove, e.g. the insurance card.
+  const items = store.badges(vehicleId).filter((b) => b.item);
+
+  const choose = async () => {
+    setError(null);
+    try {
+      const picked = await pickFile('document');
+      if (!picked) return;
+      setFile(picked);
+      const name = picked.fileName.replace(/\.[^.]+$/, '');
+      if (!title.trim() || title === suggested) setTitle(name);
+      setSuggested(name);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  return (
+    <FormScreen
+      title="Add a document"
+      canSave={!!file}
+      onSave={() => {
+        if (!file) return;
+        store.insert('attachments', {
+          id: file.id, vehicleId, kind: 'document', title: orNull(title) ?? 'Document', complianceItemId: itemId || null,
+          fileName: file.fileName, mimeType: file.mimeType, size: file.size, width: null, height: null, cropLeft: null, cropTop: null, cropWidth: null, cropHeight: null,
+        });
+        nav.pop();
+      }}
+    >
+      <Field label="File" hint="PDF, JPEG or PNG, up to 15 MB. For example a registration card, insurance card or inspection report.">
+        <Button title={file ? 'Choose another file' : 'Choose a file'} icon="document-attach-outline" onPress={() => void choose()} />
+      </Field>
+      {file ? (
+        <T small muted>
+          {file.fileName} · {formatBytes(file.size)}
+        </T>
+      ) : null}
+      {error ? <T style={{ color: '#C22F2F' }}>{error}</T> : null}
+      <Field label="Name">
+        <Input value={title} onChangeText={setTitle} placeholder="Insurance card" maxLength={200} />
+      </Field>
+      {items.length ? (
+        <Field label="Belongs to">
+          <Chips value={itemId} onChange={setItemId} options={[{ value: '', label: 'The vehicle' }, ...items.map((b) => ({ value: b.item!.id, label: kindName(b.kind, b.label) }))]} />
+        </Field>
+      ) : null}
     </FormScreen>
   );
 }
